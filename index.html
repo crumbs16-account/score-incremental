@@ -9,6 +9,7 @@
 :root{color-scheme:dark;--bg:#101116;--panel:#1c1e26;--panel2:#252833;--text:#f4f5f8;--muted:#a8adba;--accent:#7de0a3;--blue:#91baff;--border:#343846}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:760px;margin:auto;padding:20px 14px 50px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}h1{font-size:clamp(27px,6vw,38px);margin:8px 0;font-weight:800}.sub{color:var(--muted);font-size:13px}
+[hidden]{display:none!important}.tabs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}.tab{background:var(--panel2);color:var(--text);border:1px solid var(--border)}.tab.active{background:var(--accent);color:#102018;border-color:transparent}
 .panel{background:var(--panel);border:1px solid var(--border);border-radius:18px;padding:17px;margin:13px 0}
 .hero{text-align:center;background:linear-gradient(145deg,#202b2a,#1b2028);padding:23px 14px}.eyebrow{color:var(--muted);font-size:12px;font-weight:700;letter-spacing:1.5px}.big{font-size:clamp(32px,8vw,48px);font-weight:800;overflow-wrap:anywhere;margin:5px 0}.rate{font-size:17px;color:var(--accent);font-weight:700}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
@@ -26,10 +27,17 @@ button{border:0;border-radius:12px;padding:12px 14px;font:700 15px inherit;backg
   <div class="rate" id="rate">+1 score / second</div>
   <div class="small" id="multiplier">Score multiplier ×1</div>
  </section>
+ <nav class="tabs" aria-label="Game tabs">
+  <button class="tab active" id="scoreTab" type="button">Score</button>
+  <button class="tab" id="resetTab" type="button">Reset Layers</button>
+ </nav>
+ <section id="scorePage">
  <div class="actions"><button id="clickBtn">+ Score</button><button class="secondary" id="buyMaxBtn">Buy Max</button></div>
  <div class="row small"><span id="normalCount">0 / 25 score upgrades</span><span id="normalProgress">0%</span></div>
  <div class="bar"><div id="normalBar"></div></div>
  <div class="section-title">Score upgrades</div><div class="upgrade-grid" id="scoreUpgrades"></div>
+ </section>
+ <section id="resetPage" hidden>
  <section class="panel prestige">
   <div class="row"><div><div class="eyebrow">PRESTIGE POINTS</div><div class="big pp" id="pp">0 PP</div></div><div class="pill" id="prestigeCount">0 resets</div></div>
   <div class="row small"><span>Prestige reward</span><strong id="ppGain">0 PP</strong></div>
@@ -39,6 +47,7 @@ button{border:0;border-radius:12px;padding:12px 14px;font:700 15px inherit;backg
  </section>
  <div class="section-title">Prestige upgrades</div><div class="small" id="prestigeCountText">0 / 25 purchased</div>
  <div class="upgrade-grid" id="prestigeUpgrades"></div>
+ </section>
  <section class="panel">
   <div class="section-title" style="margin:0 0 12px">Statistics</div>
   <div class="row small"><span>Total score earned</span><strong id="total">0</strong></div>
@@ -66,6 +75,9 @@ function render(){const r=rate();document.getElementById('score').textContent=fm
  const a=document.getElementById('scoreUpgrades');a.innerHTML='';scoreCosts.forEach((c,i)=>{const owned=i<state.owned,avail=i===state.owned;const el=document.createElement('div');el.className='upgrade';el.innerHTML=`<div class="row"><span class="name">Upgrade ${i+1}</span><span class="pill ${owned?'owned':avail?'next':''}">${owned?'Owned':avail?'Next':'Locked'}</span></div><div class="row small" style="margin-top:8px"><span>Cost: ${fmt(c)}</span><strong>×${fmt(scoreMults[i])} score</strong></div><button class="secondary" ${(!avail||state.score<c)?'disabled':''}>${owned?'Purchased':avail?'Buy upgrade':'Locked'}</button>`;el.querySelector('button').onclick=()=>{if(i!==state.owned||state.score<c)return;state.score-=c;state.owned++;save();render()};a.appendChild(el)});
  const b=document.getElementById('prestigeUpgrades');b.innerHTML='';ppCosts.forEach((c,i)=>{const owned=i<state.po,avail=i===state.po;const el=document.createElement('div');el.className='upgrade';el.innerHTML=`<div class="row"><span class="name">Prestige upgrade ${i+1}</span><span class="pill ${owned?'owned':avail?'next':''}">${owned?'Owned':avail?'Next':'Locked'}</span></div><div class="row small" style="margin-top:8px"><span>Cost: ${fmt(c)} PP</span><strong>×${fmt(ppMults[i])} score</strong></div><button class="secondary" ${(!avail||state.pp<c)?'disabled':''}>${owned?'Purchased':avail?'Buy upgrade':'Locked'}</button>`;el.querySelector('button').onclick=()=>{if(i!==state.po||state.pp<c)return;state.pp-=c;state.po++;save();render()};b.appendChild(el)});
 }
+function showTab(tab){const score=tab==='score';document.getElementById('scorePage').hidden=!score;document.getElementById('resetPage').hidden=score;document.getElementById('scoreTab').classList.toggle('active',score);document.getElementById('resetTab').classList.toggle('active',!score)}
+document.getElementById('scoreTab').onclick=()=>showTab('score');
+document.getElementById('resetTab').onclick=()=>showTab('reset');
 document.getElementById('clickBtn').onclick=()=>{state.score+=rate();state.total+=rate();save();render()};
 document.getElementById('buyMaxBtn').onclick=()=>{while(state.owned<25&&state.score>=scoreCosts[state.owned]){state.score-=scoreCosts[state.owned];state.owned++}save();render()};
 document.getElementById('prestigeBtn').onclick=()=>{if(state.score<1e6)return;state.pp+=Math.floor(state.score/1e6);state.score=0;state.owned=0;state.resets++;save();render()};
