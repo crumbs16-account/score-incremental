@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Score Incremental</title>
+<style>
+:root{color-scheme:dark;--bg:#10131c;--panel:#1a2030;--panel2:#222b3e;--accent:#79a7ff;--text:#eef3ff;--muted:#aab6cc;--good:#77dda5;--border:#35425b}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(140deg,#10131c,#171d2b);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text);min-height:100vh}
+main{max-width:980px;margin:auto;padding:22px 16px 50px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(1.7rem,4vw,2.4rem);margin:0}.sub{color:var(--muted);margin-top:4px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:15px;padding:18px;margin-top:16px;box-shadow:0 10px 30px #0003}
+.score{text-align:center;padding:26px 15px}.score-value{font-size:clamp(2rem,8vw,4rem);font-weight:800;overflow-wrap:anywhere}.small{color:var(--muted);font-size:.92rem}.stats{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin-top:10px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.subtab{padding:8px 12px;font-size:.92rem}.tab,button{border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:10px 14px;border-radius:10px;font:inherit;cursor:pointer}.tab.active{background:var(--accent);color:#101827;border-color:var(--accent);font-weight:700}button:disabled{opacity:.4;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.item{background:var(--panel2);border:1px solid var(--border);border-radius:12px;padding:15px}.item h3{margin:0 0 6px}.item p{color:var(--muted);margin:6px 0 12px;font-size:.93rem}.item button{width:100%;margin-top:8px;background:#30466c;border-color:#45628e}.item button:not(:disabled):hover,button:not(:disabled):hover{filter:brightness(1.15)}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.pill{background:#26354d;color:#cbdcff;padding:5px 9px;border-radius:99px;font-size:.82rem}
+.hidden{display:none}.notice{color:var(--muted);font-size:.9rem;line-height:1.5}.good{color:var(--good)}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1;min-width:120px}.danger{background:#542c39;border-color:#85485a}.bar{height:7px;background:#0f1420;border-radius:99px;overflow:hidden;margin-top:12px}.bar>div{height:100%;background:var(--accent);width:0}
+footer{margin-top:20px;color:var(--muted);font-size:.82rem;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div><h1>Score Incremental</h1><div class="sub">Build your score, prestige, and unlock new progression.</div></div><span class="pill" id="saveStatus">Autosave on</span></div>
+  <section class="panel score">
+    <div class="small">Current Score</div>
+    <div class="score-value" id="score">0</div>
+    <div class="stats"><span>Score / second: <b id="rate">1</b></span><span>Multiplier: <b id="mult">×1</b></span></div>
+    <div class="bar"><div id="progress"></div></div>
+    <div class="small" id="nextGoal">XP unlocks at 1e27 Score</div>
+  </section>
+  <nav class="tabs" aria-label="Main tabs">
+    <button class="tab active" data-main-tab="progressionTab">Progression</button>
+    <button class="tab" data-main-tab="infinityTab">Infinity</button>
+    <button class="tab" data-main-tab="statsTab">Statistics & Save</button>
+  </nav>
+  <section id="progressionTab" class="panel main-tab">
+    <div class="row"><h2>Score</h2><span class="pill" id="upgradeCount">0 / 25 upgrades</span></div>
+    <p class="notice">All Score upgrades are combined into one button. Each purchase uses Score, keeps the original costs, and replaces the previous Score upgrade multiplier. The button buys every currently affordable upgrade.</p>
+    <div class="actions"><button id="buyMaxScoreBtn">Buy Score Upgrades</button></div>
+    <p class="notice" id="scoreUpgradeInfo"></p>
+
+    <div class="divider" style="border-top:1px solid var(--border);margin:22px 0"></div>
+    <div class="row"><h2>Prestige</h2><span class="pill" id="ppUpgradeCount">0 / 25 upgrades</span></div>
+    <div class="grid">
+      <div class="item">
+        <h3>Prestige Reset</h3><p>Reset Score and Score upgrades to gain Prestige Points. Prestige upgrades are retained.</p>
+        <p>Prestige Points: <b id="pp">0</b></p><p>Potential gain: <b id="ppGain">0</b> PP</p>
+        <button id="prestigeBtn">Prestige</button><button id="forcePrestigeBtn" class="danger">Force Prestige (0 PP) · 1 use</button><p class="notice" id="forcePrestigeInfo">One-time reset: resets Score and Score upgrades without awarding PP.</p>
+      </div>
+      <div class="item">
+        <h3>Unspent PP bonuses</h3>
+        <p>Score multiplier: <b id="ppMult">×1</b></p>
+        <p>Score exponent: <b id="ppExp">^1.000</b></p>
+        <p class="notice">These bonuses use unspent Prestige Points, so spending PP reduces them.</p>
+      </div>
+    </div>
+    <p class="notice">Prestige upgrades replace the previous Prestige multiplier. They multiply your current Score upgrade multiplier and survive Prestige, but reset on a Full Reset.</p>
+    <div class="actions"><button id="buyMaxPPBtn">Buy Prestige Upgrades</button></div>
+    <p class="notice" id="ppUpgradeInfo"></p>
+
+    <div class="divider" style="border-top:1px solid var(--border);margin:22px 0"></div>
+    <div class="row"><h2>Promotions</h2><span class="pill">XP: <b id="xpTop">0</b></span></div>
+    <p class="notice" id="promoLock">Promotions unlock once you reach 1e27 Score.</p>
+    <div class="grid" id="promotions"></div>
+    <p class="notice">Promotion costs rise by ×10 per level. Effects use a softcapped effective level after level 50; levels can continue indefinitely.</p>
+
+    <div class="divider" style="border-top:1px solid var(--border);margin:22px 0"></div>
+    <div class="grid">
+      <div class="item">
+        <h3>Full Reset</h3><p>Reset your run and currencies to earn XP from your current Score. XP is retained.</p>
+        <p>XP: <b id="xp">0</b></p><p>Potential XP: <b id="xpGain">Locked</b></p>
+        <button id="fullResetBtn">Full Reset</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="infinityTab" class="panel main-tab hidden">
+    <div class="row"><h2>Infinity</h2><span class="pill">Infinity: <b id="infinityCount">0</b> · IP: <b id="ip">0</b></span></div>
+    <p class="notice">Reach 1.79e308 Score to perform an Infinity reset. Each reset awards 1 Infinity and 1 Infinity Point (IP).</p>
+    <div class="subtabs" aria-label="Infinity sections">
+      <button class="tab subtab active" data-infinity-tab="infinityResetPanel">Infinity reset</button>
+      <button class="tab subtab" data-infinity-tab="infinityTreePanel">Upgrade tree</button>
+      <button class="tab subtab" data-infinity-tab="infinityGeneratorsPanel">Generators</button>
+      <button class="tab subtab" data-infinity-tab="infinityChallengesPanel">Challenges</button>
+    </div>
+    <div id="infinityResetPanel" class="infinity-subpanel">
+      <div class="item"><h3>Infinity Reset</h3><p>Requires 1.79e308 Score. Resets Score, Prestige Points, XP, Promotions, and lower-layer upgrade progress while keeping Infinity upgrades and generators.</p><p>Potential reward: <b>1 Infinity + 1 IP</b></p><button id="infinityResetBtn">Infinity Reset</button><p class="notice" id="infinityResetInfo">Reach 1.79e308 Score to unlock.</p></div>
+    </div>
+    <div id="infinityTreePanel" class="infinity-subpanel hidden">
+      <div class="row"><h3>Infinity Upgrade Tree</h3><span class="pill"><b id="ipTree">0</b> IP</span></div>
+      <p class="notice">25 permanent upgrades purchased with Infinity Points. The first upgrade unlocks Generators and activates the Red Generator at level 1.</p>
+      <div class="grid" id="infinityUpgrades"></div>
+    </div>
+    <div id="infinityGeneratorsPanel" class="infinity-subpanel hidden">
+      <h3>Generators</h3><p class="notice">Each generator produces the previous tier. Red produces GP; Orange produces Red; Yellow produces Orange; Green produces Yellow; Blue produces Green; Purple produces Blue. Higher tiers unlock after buying at least one level of the previous tier.</p>
+      <p>Generator Power (GP): <b id="gp">0</b> · GP Score multiplier: <b id="gpBoost">×1</b></p>
+      <div class="grid" id="generatorList"></div>
+    </div>
+    <div id="infinityChallengesPanel" class="infinity-subpanel hidden">
+      <h3>Infinity Challenges</h3><p class="notice">Challenges are planned for this layer. Their rules and rewards are not active yet, so they won't affect your save or production.</p>
+      <div class="grid" id="challengeList"></div>
+    </div>
+  </section>
+  <section id="statsTab" class="panel main-tab hidden">
+    <h2>Statistics & Save</h2>
+    <div class="grid">
+      <div class="item"><div class="small">Total score earned</div><b id="total">0</b></div>
+      <div class="item"><div class="small">Prestige resets</div><b id="resets">0</b></div>
+      <div class="item"><div class="small">Active time</div><b id="time">0s</b></div>
+    </div>
+    <div class="actions" style="margin-top:14px">
+      <button id="exportBtn">Export Save</button><button id="importBtn">Import Save</button><button class="danger" id="hardResetBtn">Hard Reset</button>
+    </div>
+    <input id="importFile" type="file" accept=".json,application/json" class="hidden">
+  </section>
+  <footer>Progress autosaves in this browser on this device. Offline progress is disabled.</footer>
+</main>
+<script>
+const QN=1e27, PROMO_REQ=1e27, PRESTIGE_REQ=1e6, INFINITY_REQ=1.79e308, SCORE_CAP=Number.MAX_VALUE;
+const defaultState=()=>({score:0,total:0,pp:0,xp:0,xpUnlocked:false,promoUnlocked:false,scoreUpgradeLevel:0,ppUpgradeLevel:0,ppUpgrades:Array(25).fill(0),promos:[0,0,0],prestigeResets:0,forcedPrestigeUsed:false,ip:0,infinities:0,infinityUpgradeLevel:0,generatorsUnlocked:false,generatorLevels:[0,0,0,0,0,0],generatorAmounts:[0,0,0,0,0,0],activeSeconds:0,lastTick:Date.now()});
+let s=defaultState();
+const fmt=(n)=>{
+ if(!Number.isFinite(n))return "∞";
+ if(n<0)return "-"+fmt(-n);
+ if(n<1000)return n.toLocaleString("en-GB",{maximumFractionDigits:2});
+ if(n<1e6)return (n/1e3).toLocaleString("en-GB",{maximumFractionDigits:2})+"K";
+ if(n<1e9)return (n/1e6).toLocaleString("en-GB",{maximumFractionDigits:2})+"M";
+ if(n<1e10)return (n/1e9).toLocaleString("en-GB",{maximumFractionDigits:2})+"B";
+ return n.toExponential(2).replace("e+","e");
+};
+const pow10=(x)=>Math.pow(10,Math.min(308,x));
+// Smooth, shared gradual softcap: unchanged through level 25, then
+// progressively less effective without a sudden breakpoint.
+const effective=(level)=>{
+ if(level<=25)return level;
+ const d=level-25;
+ return 25+25*Math.log1p(d/25);
+};
+const promoEffect=(i)=>Math.pow([3,1.01,2][i],effective(s.promos[i]));
+const promoCost=(level)=>pow10(level);
+const upgradeDefs=[
+ [10,2],[30,4],[90,8],[270,16],[810,32],
+ [2430,64],[7290,128],[21870,250],[65610,500],[196830,1000],
+ [7.87e6,4000],[1.1809e8,16000],[1.77e9,64000],[2.66e10,250000],[3.99e11,1e6],
+ [5.98e12,4e6],[8.97e13,16e6],[1.35e15,64e6],[2.02e16,250e6],[3.03e17,1e9],
+ [5e20,1e10],[5e24,1e11],[5e28,1e12],[5e32,1e13],[5e36,1e14],
+ [5e40,1e15],[5e44,1e16],[5e48,1e17],[5e52,1e18],[5e56,1e19]
+];
+const prestigeUpgradeDefs=[
+ [1,2],[1.35,4],[1.82,8],[2.46,16],[3.32,32],
+ [4.82,64],[7,128],[10.13,250],[14.69,500],[21.31,1e3],
+ [170.48,3e3],[264.24,9e3],[409.57,27e3],[634.84,81e3],[984.01,243e3],
+ [4.18e3,729e3],[17.36e3,2.18e6],[72.9e3,6.56e6],[306.19e3,19.68e6],[1.29e6,59.04e6],
+ [69.6e6,240e6],[515e6,1.44e9],[3.91e9,8.64e9],[3.05e10,5.18e10],[2.44e11,3.11e11]
+];
+function prestigeUpgradeMultiplier(){return s.ppUpgradeLevel>0?prestigeUpgradeDefs[s.ppUpgradeLevel-1][1]:1;}
+function nextPrestigeUpgradeCost(){return s.ppUpgradeLevel<prestigeUpgradeDefs.length?prestigeUpgradeDefs[s.ppUpgradeLevel][0]:Infinity;}
+function buyPrestigeUpgrade(){
+ const cost=nextPrestigeUpgradeCost();
+ if(s.ppUpgradeLevel<prestigeUpgradeDefs.length && s.pp>=cost){
+  s.pp-=cost;s.ppUpgradeLevel++;render();save();
+ }
+}
+function buyMaxPrestigeUpgrades(){
+ let bought=false;
+ while(s.ppUpgradeLevel<prestigeUpgradeDefs.length && s.pp>=nextPrestigeUpgradeCost()){
+  s.pp-=nextPrestigeUpgradeCost();s.ppUpgradeLevel++;bought=true;
+ }
+ if(bought){render();save();}
+}
+function scoreUpgradeMultiplier(){return s.scoreUpgradeLevel>0?upgradeDefs[s.scoreUpgradeLevel-1][1]:1;}
+function nextScoreUpgradeCost(){return s.scoreUpgradeLevel<upgradeDefs.length?upgradeDefs[s.scoreUpgradeLevel][0]:Infinity;}
+function buyScoreUpgrade(){
+ const cost=nextScoreUpgradeCost();
+ if(s.scoreUpgradeLevel<upgradeDefs.length && s.score>=cost){
+  s.score-=cost;s.scoreUpgradeLevel++;render();save();
+ }
+}
+function buyMaxScoreUpgrades(){
+ let bought=false;
+ while(s.scoreUpgradeLevel<upgradeDefs.length && s.score>=nextScoreUpgradeCost()){
+  s.score-=nextScoreUpgradeCost();s.scoreUpgradeLevel++;bought=true;
+ }
+ if(bought){render();save();}
+}
+const infinityUpgradeDefs=Array.from({length:25},(_,i)=>({cost:i===0?1:Math.pow(10,i),name:i===0?"Generator Systems":`Infinity Upgrade ${i+1}`,desc:i===0?"Unlocks generators and activates the Red Generator at level 1.":`Increases generator power by ×${i%5===0?5:2}.`,boost:i===0?1:(i%5===0?5:2)}));
+const generatorNames=["Red","Orange","Yellow","Green","Blue","Purple"];
+const generatorColors=["#ef6262","#f39a45","#e7d44c","#66c77a","#65a9ee","#b18ae8"];
+const generatorBaseCosts=[1,100,1e4,1e6,1e8,1e10];
+function generatorCost(i){const level=s.generatorLevels[i]||0;if(i===0)return level===0?1:10*Math.pow(10,level-1);return generatorBaseCosts[i]*Math.pow(10,level);}
+function generatorRate(i){const level=s.generatorLevels[i]||0;return level>0?.01*Math.pow(2,level-1):0;}
+function generatorBoost(i){return 1+(s.generatorAmounts[i]||0);}
+function infinityUpgradeBoost(){let b=1;for(let i=1;i<s.infinityUpgradeLevel;i++)b*=infinityUpgradeDefs[i].boost;return b;}
+function buyInfinityUpgrade(i){const u=infinityUpgradeDefs[i];if(i!==s.infinityUpgradeLevel||s.ip<u.cost)return;s.ip-=u.cost;s.infinityUpgradeLevel++;if(i===0){s.generatorsUnlocked=true;s.generatorLevels[0]=Math.max(1,s.generatorLevels[0]||0);}render();save();}
+function buyGenerator(i){if(!s.generatorsUnlocked||i>0&&s.generatorLevels[i-1]<1)return;const cost=generatorCost(i);if(s.ip<cost)return;s.ip-=cost;s.generatorLevels[i]++;render();save();}
+function doInfinityReset(){if(s.score<INFINITY_REQ)return;if(!confirm("Perform an Infinity reset? You will gain 1 Infinity and 1 IP."))return;s.score=0;s.total=0;s.pp=0;s.xp=0;s.xpUnlocked=false;s.promoUnlocked=false;s.promos=[0,0,0];s.scoreUpgradeLevel=0;s.ppUpgradeLevel=0;s.ppUpgrades=Array(25).fill(0);s.prestigeResets=0;s.ip+=1;s.infinities+=1;s.lastTick=Date.now();render();save();}
+function tickGenerators(dt){if(!s.generatorsUnlocked)return;const rates=s.generatorLevels.map((_,i)=>generatorRate(i)*infinityUpgradeBoost());for(let i=5;i>=0;i--){if(s.generatorLevels[i]<=0)continue;const production=rates[i]*dt;if(i===0)s.generatorAmounts[0]+=production;else s.generatorAmounts[i-1]+=production;}}
+function generatorPower(){return s.generatorAmounts[0]||0;}
+function gpScoreBoost(){const gp=generatorPower();return gp<1?1:Math.sqrt(gp);}
+function ppMultiplier(){return Math.pow(Math.max(1,s.pp),.4);}
+function ppExponent(){
+ // PP exponent bonus is unchanged until the total exponent reaches 2.
+ // Above 2, use a slightly harsher smooth logarithmic softcap.
+ const raw=1+Math.log10(Math.max(1,s.pp))/40;
+ return raw<=2?raw:2+Math.log(1+(raw-2)/2);
+}
+function baseRate(){
+ return scoreUpgradeMultiplier()*prestigeUpgradeMultiplier();
+}
+function baseScoreRate(){
+ // This exact value is also shown as the Multiplier in the UI.
+ return baseRate()*promoEffect(0)*ppMultiplier()*gpScoreBoost();
+}
+function scoreRate(){
+ // Use precisely the same base value shown beside "Multiplier".
+ // The exponent applies to that whole base gain: (base gain) ^ exponent.
+ // Log-space evaluation avoids intermediate overflow while preserving the result.
+ const baseGain=baseScoreRate();
+ const exponent=ppExponent()*promoEffect(1);
+ if(!Number.isFinite(baseGain)||baseGain<=0)return 0;
+ const logResult=Math.log(baseGain)*exponent;
+ if(logResult>=Math.log(SCORE_CAP))return SCORE_CAP;
+ if(logResult<=Math.log(Number.MIN_VALUE))return 0;
+ return Math.exp(logResult);
+}
+// Prestige Points are earned and stored to 2 decimal places (never floored).
+function roundPP(value){return value<1e21?Math.round((value+Number.EPSILON)*100)/100:value;}
+function potentialPP(){
+ if(s.score<PRESTIGE_REQ)return 0;
+ const logGain=.3*Math.log(s.score/PRESTIGE_REQ)+Math.log(promoEffect(2));
+ const rawGain=Math.min(1e308,Math.exp(Math.min(Math.log(1e308),logGain)));
+ return roundPP(rawGain);
+}
+function potentialXP(){if(s.score<QN)return 0;return Math.min(SCORE_CAP,Math.floor(Math.pow(s.score/QN,.3)));}
+function render(){
+ document.getElementById("score").textContent=fmt(s.score);
+ document.getElementById("rate").textContent=fmt(scoreRate());
+ document.getElementById("mult").textContent="×"+fmt(baseScoreRate());
+ document.getElementById("pp").textContent=fmt(s.pp);
+ document.getElementById("ppGain").textContent=fmt(potentialPP());
+ document.getElementById("ppMult").textContent="×"+fmt(ppMultiplier());
+ document.getElementById("ppExp").textContent="^"+ppExponent().toFixed(3);
+ document.getElementById("xp").textContent=fmt(s.xp);
+ document.getElementById("xpTop").textContent=fmt(s.xp);
+ document.getElementById("xpGain").textContent=s.score>=QN?fmt(potentialXP()):"Locked";
+ document.getElementById("total").textContent=fmt(s.total);
+ document.getElementById("resets").textContent=s.prestigeResets;
+ document.getElementById("time").textContent=fmtTime(s.activeSeconds);
+ document.getElementById("progress").style.width=Math.min(100,s.score/QN*100)+"%";
+ document.getElementById("nextGoal").textContent=s.score>=QN?"XP unlocked! Full Reset to claim XP.":"XP unlocks at 1e27 Score";
+ document.getElementById("prestigeBtn").disabled=potentialPP()<1;
+ document.getElementById("forcePrestigeBtn").disabled=!!s.forcedPrestigeUsed;
+ document.getElementById("forcePrestigeBtn").textContent=s.forcedPrestigeUsed?"Force Prestige Already Used":"Force Prestige (0 PP) · 1 use";
+ document.getElementById("forcePrestigeInfo").textContent=s.forcedPrestigeUsed?"Your one-time forced Prestige reset has been used.":"One-time reset: resets Score and Score upgrades without awarding PP. Prestige upgrades and Promotions are retained.";
+ document.getElementById("fullResetBtn").disabled=potentialXP()<1;
+ document.getElementById("promoLock").textContent=s.promoUnlocked?"Promotions unlocked. XP is earned when you perform a Full Reset.":"Promotions unlock once you reach 1e27 Score.";
+ document.getElementById("upgradeCount").textContent=s.scoreUpgradeLevel+" / 30 purchased";
+ const scoreNext=upgradeDefs[s.scoreUpgradeLevel];
+ document.getElementById("buyMaxScoreBtn").textContent=scoreNext
+  ? `Buy Score Upgrades · ${fmt(scoreNext[0])} Score → ×${fmt(scoreNext[1])}`
+  : "All Score Upgrades Purchased";
+ document.getElementById("buyMaxScoreBtn").disabled=!scoreNext || s.score<scoreNext[0];
+ document.getElementById("scoreUpgradeInfo").textContent=scoreNext
+  ? `Next upgrade: ×${fmt(scoreNext[1])} for ${fmt(scoreNext[0])} Score. Current multiplier: ×${fmt(scoreUpgradeMultiplier())}.`
+  : `All 30 Score upgrades purchased. Current multiplier: ×${fmt(scoreUpgradeMultiplier())}.`;
+ document.getElementById("ppUpgradeCount").textContent=s.ppUpgradeLevel+" / 25 purchased";
+ const ppNext=prestigeUpgradeDefs[s.ppUpgradeLevel];
+ document.getElementById("buyMaxPPBtn").textContent=ppNext
+  ? `Buy Prestige Upgrades · ${fmt(ppNext[0])} PP → ×${fmt(ppNext[1])}`
+  : "All Prestige Upgrades Purchased";
+ document.getElementById("buyMaxPPBtn").disabled=!ppNext || s.pp<ppNext[0];
+ document.getElementById("ppUpgradeInfo").textContent=ppNext
+  ? `Next upgrade: ×${fmt(ppNext[1])} for ${fmt(ppNext[0])} PP. Current multiplier: ×${fmt(prestigeUpgradeMultiplier())}.`
+  : `All 25 Prestige upgrades purchased. Current multiplier: ×${fmt(prestigeUpgradeMultiplier())}.`;
+ document.getElementById("infinityCount").textContent=fmt(s.infinities||0);
+ document.getElementById("ip").textContent=fmt(s.ip||0);
+ document.getElementById("ipTree").textContent=fmt(s.ip||0);
+ document.getElementById("infinityResetBtn").disabled=s.score<INFINITY_REQ;
+ document.getElementById("infinityResetInfo").textContent=s.score>=INFINITY_REQ?"Infinity reset available!":"Current Score: "+fmt(s.score)+" / 1.79e308";
+ document.getElementById("gp").textContent=fmt(generatorPower());
+ document.getElementById("gpBoost").textContent="×"+fmt(gpScoreBoost());
+ document.getElementById("infinityUpgrades").innerHTML="";
+ infinityUpgradeDefs.forEach((u,i)=>{let owned=i<s.infinityUpgradeLevel,available=i===s.infinityUpgradeLevel,el=document.createElement("div");el.className="item";el.innerHTML=`<h3>${i+1}. ${u.name}</h3><p>${u.desc}</p><p>Cost: <b>${fmt(u.cost)} IP</b></p><p>${owned?"Purchased":available?"Next upgrade":"Locked"}</p><button ${!available||s.ip<u.cost?"disabled":""}>${owned?"Purchased":available?"Purchase":"Locked"}</button>`;if(available)el.querySelector("button").onclick=()=>buyInfinityUpgrade(i);document.getElementById("infinityUpgrades").appendChild(el);});
+ document.getElementById("generatorList").innerHTML="";
+ generatorNames.forEach((name,i)=>{let level=s.generatorLevels[i]||0,unlocked=s.generatorsUnlocked&&(i===0||(s.generatorLevels[i-1]||0)>0),cost=generatorCost(i),rate=generatorRate(i),el=document.createElement("div");el.className="item";el.innerHTML=`<h3 style="color:${generatorColors[i]}">${name} Generator</h3><p>Level: <b>${level}</b></p><p>Production: <b>+${fmt(rate)}/s</b> ${i===0?"GP":generatorNames[i-1]+"/s"}</p><p>Next level: <b>${fmt(cost)} IP</b></p><button ${!unlocked||s.ip<cost?"disabled":""}>${unlocked?"Buy Generator Level":"Locked"}</button>`;if(unlocked)el.querySelector("button").onclick=()=>buyGenerator(i);document.getElementById("generatorList").appendChild(el);});
+ document.getElementById("challengeList").innerHTML=[1,2,3,4,5].map(i=>`<div class="item"><h3>Infinity Challenge ${i}</h3><p>Challenge rules and rewards will be added in a future update.</p><span class="pill">Coming soon</span></div>`).join("");
+ document.getElementById("promotions").innerHTML="";
+ const names=["Score Boost","Exponent Boost","Prestige Boost"];
+ const desc=["Multiplies Score gain by 3 for each effective level.","Raises the Score exponent by a factor of 1.01 for each effective level.","Multiplies Prestige Point gain by 2 for each effective level."];
+ s.promos.forEach((level,i)=>{
+  let c=promoCost(level),eff=effective(level),el=document.createElement("div");el.className="item";
+  el.innerHTML=`<h3>${names[i]}</h3><p>${desc[i]}</p><p>Level: <b>${level}</b> (effective: ${eff.toFixed(2)})</p><p>Current effect: <b>${i===1?"^":"×"}${fmt(promoEffect(i))}</b></p><p>Next cost: <b>${fmt(c)}</b> XP</p><button ${s.xp<c||!s.promoUnlocked?"disabled":""}>Purchase Level</button>`;
+  el.querySelector("button").onclick=()=>{if(s.xp>=c&&s.promoUnlocked){s.xp-=c;s.promos[i]++;render();save();}};document.getElementById("promotions").appendChild(el);
+ });
+}
+function fmtTime(sec){sec=Math.floor(sec);let h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),ss=sec%60;return h?`${h}h ${m}m ${ss}s`:m?`${m}m ${ss}s`:`${ss}s`;}
+function save(){localStorage.setItem("scoreIncrementalSave",JSON.stringify(s));document.getElementById("saveStatus").textContent="Saved";}
+function load(){try{let raw=localStorage.getItem("scoreIncrementalSave");if(raw){let x=JSON.parse(raw);let legacyLevel=Array.isArray(x.ppUpgrades)?x.ppUpgrades.reduce((a,b)=>a+(Number(b)||0),0):0;s={...defaultState(),...x,scoreUpgradeLevel:Number.isInteger(x.scoreUpgradeLevel)?Math.max(0,Math.min(30,x.scoreUpgradeLevel)):0,ppUpgradeLevel:Number.isInteger(x.ppUpgradeLevel)?Math.max(0,Math.min(25,x.ppUpgradeLevel)):Math.max(0,Math.min(25,legacyLevel)),ip:Math.max(0,Number(x.ip)||0),infinities:Math.max(0,Number(x.infinities)||0),infinityUpgradeLevel:Math.max(0,Math.min(25,Number(x.infinityUpgradeLevel)||0)),generatorsUnlocked:x.generatorsUnlocked===true,generatorLevels:Array.isArray(x.generatorLevels)?Array.from({length:6},(_,i)=>Math.max(0,Number(x.generatorLevels[i])||0)):Array(6).fill(0),generatorAmounts:Array.isArray(x.generatorAmounts)?Array.from({length:6},(_,i)=>Math.max(0,Number(x.generatorAmounts[i])||0)):Array(6).fill(0)};}}catch(e){console.warn(e);}render();}
+document.querySelectorAll("[data-main-tab]").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".main-tab").forEach(el=>el.classList.add("hidden"));document.getElementById(btn.dataset.mainTab).classList.remove("hidden");document.querySelectorAll("[data-main-tab]").forEach(b=>b.classList.toggle("active",b===btn));});
+document.querySelectorAll("[data-infinity-tab]").forEach(btn=>btn.onclick=()=>{document.querySelectorAll(".infinity-subpanel").forEach(el=>el.classList.add("hidden"));document.getElementById(btn.dataset.infinityTab).classList.remove("hidden");document.querySelectorAll("[data-infinity-tab]").forEach(b=>b.classList.toggle("active",b===btn));});
+document.getElementById("infinityResetBtn").onclick=doInfinityReset;
+document.getElementById("buyMaxScoreBtn").onclick=buyMaxScoreUpgrades;
+document.getElementById("buyMaxPPBtn").onclick=buyMaxPrestigeUpgrades;
+document.getElementById("prestigeBtn").onclick=()=>{let gain=potentialPP();if(gain<1)return;s.pp=roundPP(s.pp+gain);s.score=0;s.scoreUpgradeLevel=0;s.prestigeResets++;render();save();};
+document.getElementById("forcePrestigeBtn").onclick=()=>{if(s.forcedPrestigeUsed)return;if(!confirm("Use your one-time forced Prestige reset? Score and Score upgrades will reset, and you will receive 0 PP."))return;s.score=0;s.scoreUpgradeLevel=0;s.prestigeResets++;s.forcedPrestigeUsed=true;render();save();};
+document.getElementById("fullResetBtn").onclick=()=>{let gain=potentialXP();if(gain<1)return;s.xp+=gain;s.score=0;s.pp=0;s.scoreUpgradeLevel=0;s.ppUpgradeLevel=0;s.ppUpgrades=Array(25).fill(0);s.prestigeResets=0;render();save();};
+document.getElementById("exportBtn").onclick=()=>{let blob=new Blob([JSON.stringify(s,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="score-incremental-save.json";a.click();URL.revokeObjectURL(a.href);};
+document.getElementById("importBtn").onclick=()=>document.getElementById("importFile").click();
+document.getElementById("importFile").onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let x=JSON.parse(await f.text());if(!x||!Array.isArray(x.promos))throw Error();let legacyLevel=Array.isArray(x.ppUpgrades)?x.ppUpgrades.reduce((a,b)=>a+(Number(b)||0),0):0;s={...defaultState(),...x,scoreUpgradeLevel:Number.isInteger(x.scoreUpgradeLevel)?Math.max(0,Math.min(30,x.scoreUpgradeLevel)):0,ppUpgradeLevel:Number.isInteger(x.ppUpgradeLevel)?Math.max(0,Math.min(25,x.ppUpgradeLevel)):Math.max(0,Math.min(25,legacyLevel)),forcedPrestigeUsed:x.forcedPrestigeUsed===true,ip:Math.max(0,Number(x.ip)||0),infinities:Math.max(0,Number(x.infinities)||0),infinityUpgradeLevel:Math.max(0,Math.min(25,Number(x.infinityUpgradeLevel)||0)),generatorsUnlocked:x.generatorsUnlocked===true,generatorLevels:Array.isArray(x.generatorLevels)?Array.from({length:6},(_,i)=>Math.max(0,Number(x.generatorLevels[i])||0)):Array(6).fill(0),generatorAmounts:Array.isArray(x.generatorAmounts)?Array.from({length:6},(_,i)=>Math.max(0,Number(x.generatorAmounts[i])||0)):Array(6).fill(0)};render();save();alert("Save imported.");}catch(err){alert("That save file is invalid.");}};
+document.getElementById("hardResetBtn").onclick=()=>{if(confirm("Permanently erase this save? Export a backup first if needed.")){s=defaultState();save();render();}};
+load();
+setInterval(()=>{let now=Date.now(),dt=Math.min(1.1,(now-s.lastTick)/1000);s.lastTick=now;if(dt>0){tickGenerators(dt);let gain=Math.min(SCORE_CAP,scoreRate()*dt);s.score=Math.min(SCORE_CAP,s.score+gain);s.total=Math.min(SCORE_CAP,s.total+gain);if(s.score>=QN)s.xpUnlocked=true;if(s.score>=PROMO_REQ)s.promoUnlocked=true;s.activeSeconds+=dt;}render();save();},1000);
+</script>
+</body></html>
